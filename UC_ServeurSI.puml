@@ -1,0 +1,47 @@
+@startuml UC_ServeurSI
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_ServeurSI — Serveur d'Information (SI)
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin"    as SA
+actor "Admin Template" as AT
+
+rectangle "Serveur SI (Information)" {
+    usecase "Rechercher personne\npar nom / prenom" as UC1
+    usecase "Recuperer personne\npar ID_SI_EMP" as UC2
+    usecase "Recuperer personnes\npar structure" as UC3
+    usecase "Verifier token\nutilisateur" as UC4
+    usecase "Synchroniser personne\nen base locale" as UC5
+}
+
+' ── Acteurs secondaires → droite ───────────────────────────────
+actor "Serveur SI\n(Information)" as SI
+
+AT --> UC1
+AT --> UC2
+AT --> UC3
+AT --> UC5
+SA --> UC1
+SA --> UC2
+SA --> UC3
+SA --> UC5
+
+UC1 ..> UC4 : <<include>>
+UC2 ..> UC4 : <<include>>
+UC5 ..> UC1 : <<include>>
+
+UC1 --> SI
+UC2 --> SI
+UC3 --> SI
+UC4 --> SI
+@enduml

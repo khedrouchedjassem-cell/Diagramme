@@ -1,0 +1,384 @@
+@startuml DC_GP_Classes
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+
+skinparam classBackgroundColor white
+skinparam classBorderColor #1A5FA8
+skinparam classHeaderBackgroundColor #EBF5FB
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+skinparam packageBackgroundColor #FAFEFF
+skinparam packageBorderColor #1A5FA8
+skinparam packageFontSize 12
+skinparam packageFontStyle bold
+skinparam ArrowColor #1A5FA8
+skinparam ArrowThickness 1.2
+
+title Diagramme de Classes — Systeme GP [UML 2.0]
+
+' =====================================================================
+' PACKAGE 1 — PERSONNES & ENTITES
+' =====================================================================
+package "Personnes & Entites" {
+
+    class TPersonne {
+        - id          : int
+        - nom         : string
+        - prenom      : string
+        - nomAr       : string
+        - prenomAr    : string
+        - compteSiEmp : string
+        - siEmp       : string
+        - gr          : string
+        - role        : string
+        - idEntitie   : int
+        --
+        + estDuSI() : bool
+        + getRoleEffectif() : string
+    }
+
+    class TEntitie {
+        - id  : int
+        - nom : string
+    }
+
+    note right of TPersonne
+      role ∈ {super_admin,
+      admin_template,
+      superviseur_projet,
+      utilisateur}
+    end note
+}
+
+' =====================================================================
+' PACKAGE 2 — TEMPLATES
+' =====================================================================
+package "Templates" {
+
+    class TTemplate {
+        - id          : int
+        - nomTemplate : string
+        - description : string
+        - version     : string
+    }
+
+    class TEtapeTemplate {
+        - id                       : int
+        - libelle                  : string
+        - ordreEtape               : int
+        - duree                    : int
+        - idType                   : int
+        - idEtapeTemplatePrecedent : int
+        - idEtapeTemplateMere      : int
+        - idOptionnel              : int
+    }
+
+    class TType {
+        - id   : int
+        - type : string
+    }
+
+    class TOptionnel {
+        - id   : int
+        - text : string
+    }
+
+    class TConcept {
+        - id  : int
+        - nom : string
+    }
+
+    class RResposableEtapeTemplate {
+        - id         : int
+        - idEtape    : int
+        - idConcept  : int
+        - idPersonne : int
+    }
+
+}
+
+' =====================================================================
+' PACKAGE 3 — PROJETS & ETAPES
+' =====================================================================
+package "Projets & Etapes" {
+
+    class TProjet {
+        - id          : int
+        - nomProjet   : string
+        - description : string
+        - dateDebut   : DateTime
+        - idTemplate  : int
+        --
+        + estLance() : bool
+        + getAvancement() : double
+    }
+
+    class TEtape {
+        - id               : int
+        - codeDoes         : string
+        - dateDebut        : DateTime
+        - commentaire      : string
+        - idProjet         : int
+        - idEtapeTemplate  : int
+        - idEtapePrecedent : int
+        - idEtapeMere      : int
+        --
+        + getStatusActuel() : string
+        + getDateFinPrevue() : DateOnly
+        + getAvancement() : double
+        + estEnRetard() : bool
+        + getJoursRetard() : int
+    }
+
+    class TStatus {
+        - id     : int
+        - status : string
+    }
+
+    class RStatusEtape {
+        - id        : int
+        - idEtape   : int
+        - idStatus  : int
+        - timestamp : DateTime
+    }
+
+    class TProblemes {
+        - id   : int
+        - text : string
+    }
+
+    class REtapeProbleme {
+        - id          : int
+        - idEtape     : int
+        - idProbleme  : int
+        - date        : DateTime
+        - observation : string
+    }
+
+    class TPieceJoint {
+        - id  : int
+        - url : string
+    }
+
+    class REtapePieceJoint {
+        - id           : int
+        - idEtape      : int
+        - idPieceJoint : int
+    }
+
+    class RResponsableProjet {
+        - id             : int
+        - idProjet       : int
+        - idPersonne     : int
+        - isFromTemplate : bool
+    }
+
+    class RResponsableEtape {
+        - id             : int
+        - idEtape        : int
+        - idPersonne     : int
+        - isFromTemplate : bool
+    }
+
+    class RConceptPersonneProjet {
+        - id         : int
+        - idProjet   : int
+        - idConcept  : int
+        - idPersonne : int
+    }
+
+    note right of TEtape
+      dateFinPrevue calculee en C# :
+      dateDebut + duree (j. ouvrables)
+      Ven + Sam exclus (Algerie)
+    end note
+}
+
+' =====================================================================
+' PACKAGE 4 — NOTIFICATIONS
+' =====================================================================
+package "Notifications" {
+
+    class TNotification {
+        - id      : int
+        - titre   : string
+        - message : string
+        - date    : DateTime
+        - type    : string
+        --
+        + isCast() : bool
+    }
+
+    note right of TNotification
+      type ∈ {lancement, termine,
+      attente, retard, relancement,
+      info, alerte, cast}
+    end note
+
+    class RNotificationPersonne {
+        - id             : int
+        - idNotification : int
+        - idPersonne     : int
+        - vu             : bool
+        - dateLecture    : DateTime
+    }
+
+    class RSuperviseurProjet {
+        - id         : int
+        - idPersonne : int
+        - idProjet   : int
+        - dateAjout  : DateTime
+    }
+
+    class RSuperviseurFavori {
+        - id         : int
+        - idPersonne : int
+        - idProjet   : int
+        - dateAjout  : DateTime
+    }
+
+    class NotificationService {
+        --
+        + notifierEtapeAsync(idProjet, idEtape, type)
+        + notifierProjetAsync(idProjet, type)
+        + notifierCastAsync(titre, message, type)
+        + verifierRetardsAsync()
+        + assignerSuperviseurAsync(idProjet, idPersonne)
+        - addJoursOuvrables(date, jours) : DateOnly
+        - buildMessage(type, libelle, nomProjet)
+    }
+
+}
+
+' =====================================================================
+' PACKAGE 5 — SERVEUR SI & SYNCHRONISATION
+' =====================================================================
+package "Serveur SI (Information)" {
+
+    class SiService {
+        - baseUrl : string
+        - useMock : bool
+        --
+        + rechercherParNomPrenom(nom, prenom, jwt) : List<PersonneSIDto>
+        + getParSiEmp(siEmp, jwt) : PersonneSIDto
+        + getParStructure(idStructure, jwt) : List<PersonneSIDto>
+        + verifierToken(jwt) : bool
+    }
+
+    class PersonneSyncService {
+        --
+        + rechercherAsync(query, jwt) : PersonneSearchResultDto
+        + syncPersonneDepuisSI(siDto) : SyncResultDto
+        - resolveEntite(abrStructure) : int
+        + mapTPersonneToDto(p) : PersonneDto
+        + mapSIToPersonneDto(si) : PersonneDto
+    }
+
+    class PersonneSIDto {
+        + ID_SI_EMP        : string
+        + NomPersonneFr    : string
+        + PrenomPersonneFr : string
+        + NomPersonneAr    : string
+        + PrenomPersonneAr : string
+        + LibGRFR          : string
+        + IdStructureSiEMP : string
+        + AbrStructureFr   : string
+    }
+
+}
+
+' =====================================================================
+' PACKAGE 6 — CHATBOT RAG
+' =====================================================================
+package "Chatbot IA (RAG)" {
+
+    class ChatbotProxyService {
+        - serviceUrl : string
+        --
+        + poserQuestion(texte, jwt) : ReponseDto
+        + refreshIndex() : RefreshDto
+        + checkHealth() : HealthDto
+    }
+
+    class PythonRAGService {
+        - topK         : int
+        - model        : string
+        - embeddingModel : string
+        - indexPath    : string
+        --
+        + search(question) : List<Chunk>
+        + generate(question) : string
+        + rebuild() : int
+        + health() : bool
+    }
+
+}
+
+' =====================================================================
+' RELATIONS — Personnes & Entites
+' =====================================================================
+TPersonne "N" --o "1" TEntitie       : appartient a >
+
+' =====================================================================
+' RELATIONS — Templates
+' =====================================================================
+TTemplate      "1" *-- "N" TEtapeTemplate         : contient >
+TEtapeTemplate "N" --o "1" TType                  : est de type >
+TEtapeTemplate "0..1" --o "1" TOptionnel          : a optionnel >
+TEtapeTemplate "0..1" --o "0..1" TEtapeTemplate   : precedente >
+TEtapeTemplate "0..1" --o "0..1" TEtapeTemplate   : mere >
+TEtapeTemplate "1" *-- "N" RResposableEtapeTemplate : responsables >
+RResposableEtapeTemplate "N" --o "0..1" TConcept  : concept >
+RResposableEtapeTemplate "N" --o "0..1" TPersonne : personne >
+
+' =====================================================================
+' RELATIONS — Projets & Etapes
+' =====================================================================
+TProjet "N" --o "1" TTemplate                     : base sur >
+TProjet "1" *-- "N" TEtape                        : contient >
+TEtape "0..1" --o "0..1" TEtape                   : precedente >
+TEtape "0..1" --o "0..1" TEtape                   : mere >
+TEtape "1" *-- "N" RStatusEtape                   : historique statuts >
+RStatusEtape "N" --o "1" TStatus                  : statut >
+TEtape "1" o-- "N" REtapeProbleme                 : problemes >
+REtapeProbleme "N" --o "1" TProblemes             : type probleme >
+TEtape "1" o-- "N" REtapePieceJoint               : pieces jointes >
+REtapePieceJoint "N" --o "1" TPieceJoint          : fichier >
+TProjet "1" o-- "N" RResponsableProjet            : responsables >
+RResponsableProjet "N" --o "1" TPersonne          : personne >
+TEtape "1" o-- "N" RResponsableEtape              : responsables >
+RResponsableEtape "N" --o "1" TPersonne           : personne >
+TProjet "1" o-- "N" RConceptPersonneProjet        : concepts resolus >
+RConceptPersonneProjet "N" --o "1" TConcept       : concept >
+RConceptPersonneProjet "N" --o "1" TPersonne      : personne >
+
+' =====================================================================
+' RELATIONS — Notifications
+' =====================================================================
+TNotification "1" *-- "N" RNotificationPersonne   : destinataires >
+RNotificationPersonne "N" --o "1" TPersonne       : personne >
+TProjet "1" o-- "N" RSuperviseurProjet            : superviseurs >
+RSuperviseurProjet "N" --o "1" TPersonne          : superviseur >
+TPersonne "1" o-- "N" RSuperviseurFavori          : favoris >
+RSuperviseurFavori "N" --o "1" TProjet            : projet favori >
+NotificationService ..> TNotification             : cree >
+NotificationService ..> RNotificationPersonne     : lie >
+NotificationService ..> RSuperviseurProjet        : consulte >
+NotificationService ..> RSuperviseurFavori        : consulte >
+
+' =====================================================================
+' RELATIONS — SI
+' =====================================================================
+PersonneSyncService ..> SiService                 : utilise >
+PersonneSyncService ..> TPersonne                 : sync >
+PersonneSyncService ..> TEntitie                  : resoud >
+SiService           ..> PersonneSIDto             : retourne >
+
+' =====================================================================
+' RELATIONS — Chatbot
+' =====================================================================
+ChatbotProxyService ..> PythonRAGService          : appelle HTTP >
+
+@enduml

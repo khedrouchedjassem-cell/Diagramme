@@ -1,0 +1,164 @@
+@startuml DS_Notifications
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Systeme de Notifications
+
+actor       "Responsable Etape"                      as RE
+actor       "Super Admin"                            as SA
+participant "Frontend\n(React)"                      as FE
+participant "ProjetController /\nNotificationController" as PC
+participant "NotificationService"                    as NS
+participant "GPDbContext\n(SQL Server)"              as DB
+
+== FLUX 1 : Notification automatique (lancement etape) ==
+
+RE -> FE : Clique "Lancer etape"
+FE -> PC : POST /api/projet/{pId}/etape/{eId}/lancer
+PC -> DB : SaveChangesAsync() (etape → actif)
+
+PC -> NS  : NotifierEtapeAsync\n(idProjet, idEtape, "lancement")
+
+NS -> DB  : TEtapes.Include(RResponsableEtapes,\nInverseIdEtapePrecedent)\n.FirstOrDefault(idEtape)
+DB --> NS : etape + responsables + etapes suivantes
+
+NS -> DB  : TProjets.Include(RResponsableProjets)\n.FirstOrDefault(idProjet)
+DB --> NS : projet + responsables projet
+
+NS -> NS  : BuildMessage("lancement", libelle, nomProjet)\n→ titre, message, type
+
+NS -> DB  : TNotifications.Add\n{ titre, message, date=now, type="lancement" }
+NS -> DB  : SaveChangesAsync()
+DB --> NS : notification.Id
+
+NS -> NS  : destinataires = HashSet<int>()
+
+note over NS
+  CAS 1 — Responsables PROJET
+  CAS 2 — Responsables ETAPE SUIVANTE
+     (si type == termine / attente / retard)
+  CAS 3 — Superviseurs du projet
+     (filtres selon favoris)
+  CAS 4 — Responsables TOUTES les etapes
+     (si type == lancement projet)
+end note
+
+loop CAS 1 : Responsables projet
+    NS -> NS : destinataires.Add(rp.IdPersonne)
+end
+
+opt CAS 2 : Si type == termine / attente / retard
+    loop Pour chaque etape suivante
+        NS -> NS : destinataires.Add\n(responsables etape suivante)
+    end
+end
+
+NS -> DB  : TPersonnes\n.Where(role == "superviseur_projet")
+DB --> NS : superviseurs
+
+loop CAS 3 : Pour chaque superviseur
+    NS -> DB  : RSuperviseurFavoris.AnyAsync(idPersonne)
+    DB --> NS : aDesFavoris : bool
+    alt Pas de favoris → reçoit tout
+        NS -> NS : destinataires.Add(idSuperviseur)
+    else A des favoris → filtre par projet
+        NS -> DB  : RSuperviseurFavoris.AnyAsync\n(idPersonne && idProjet)
+        DB --> NS : cestFavori : bool
+        alt Projet est dans les favoris
+            NS -> NS : destinataires.Add(idSuperviseur)
+        end
+    end
+end
+
+loop Pour chaque destinataire
+    NS -> DB  : TPersonnes.AnyAsync(id)
+    NS -> DB  : RNotificationPersonnes.AnyAsync\n(idNotif && idPersonne)
+    NS -> DB  : RNotificationPersonnes.Add\n{ idNotification, idPersonne,\nvu=false, dateLecture=null }
+end
+
+NS -> DB  : SaveChangesAsync()
+NS --> PC : (retour)
+PC --> FE : 200 OK
+
+== FLUX 2 : Consultation des notifications ==
+
+RE -> FE  : Ouvre le centre de notifications
+FE -> PC  : GET /api/notification\n?vu=false&page=1&pageSize=20
+
+PC -> DB  : RNotificationPersonnes\n.Include(TNotification)\n.Where(idPersonne == moi, vu==false)\n.OrderByDescending(date)
+DB --> PC : items + total + nbNonLus
+
+PC --> FE : 200 OK { total, nbNonLus, items[] }
+FE --> RE : Affiche liste + badge nombre
+
+== FLUX 3 : Marquer comme lue ==
+
+RE -> FE  : Clique sur une notification
+FE -> PC  : PUT /api/notification/{id}/lire
+
+PC -> DB  : RNotificationPersonnes\n.FirstOrDefault(id && idPersonne)
+DB --> PC : lien
+PC -> DB  : lien.Vu = true\nlien.DateLecture = now\nSaveChangesAsync()
+PC --> FE : 200 OK
+
+== FLUX 4 : Marquer tout comme lu ==
+
+RE -> FE  : Clique "Tout marquer lu"
+FE -> PC  : PUT /api/notification/lire-tout
+
+PC -> DB  : RNotificationPersonnes\n.Where(idPersonne && vu==false)
+DB --> PC : liensNonLus
+
+PC -> DB  : ForEach → vu=true, dateLecture=now\nSaveChangesAsync()
+PC --> FE : 200 OK { nbMisAJour }
+
+== FLUX 5 : Broadcast / Cast (Super Admin) ==
+
+SA -> FE  : Saisit titre + message alerte
+FE -> PC  : POST /api/notification/cast\n{ titre, message, type="alerte" }
+
+PC -> PC  : Verifie role == "super_admin"
+
+PC -> NS  : NotifierCastAsync(titre, message, "alerte")
+NS -> DB  : TNotifications.Add\n{ titre, message, type="alerte", date=now }
+NS -> DB  : SaveChangesAsync()
+
+NS -> DB  : TPersonnes.Select(p.Id)
+DB --> NS : tousLesIds
+
+loop Pour chaque personne
+    NS -> DB : RNotificationPersonnes.Add\n{ idNotification, idPersonne, vu=false }
+end
+NS -> DB  : SaveChangesAsync()
+NS --> PC : (retour)
+
+PC -> DB  : TPersonnes.CountAsync()
+DB --> PC : total
+PC --> FE : 200 OK\n{ "Alerte diffusee a {total} personnes" }
+
+== FLUX 6 : Gestion des favoris (Superviseur) ==
+
+RE -> FE  : Ajoute un projet en favori
+FE -> PC  : POST /api/notification/favoris/{idProjet}
+
+PC -> PC  : Verifie role == superviseur_projet
+PC -> DB  : RSuperviseurFavoris.AnyAsync\n(idPersonne && idProjet)
+DB --> PC : dejaFavori
+
+alt Deja dans favoris
+    PC --> FE : 400 "Deja dans vos favoris"
+end
+
+PC -> DB  : RSuperviseurFavoris.Add\n{ idPersonne, idProjet }
+PC -> DB  : SaveChangesAsync()
+PC --> FE : 200 OK\n{ "Filtrage active pour ce projet" }
+
+@enduml

@@ -1,0 +1,51 @@
+@startuml UC_Projets
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Projets — Gestion des Projets
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin"        as SA
+actor "Responsable Projet" as RP
+actor "Responsable Etape"  as RE
+actor "Superviseur"        as SP
+
+rectangle "Gestion des Projets" {
+    usecase "Consulter les projets" as UC1
+    usecase "Creer un projet\n(depuis template)" as UC2
+    usecase "Resoudre les concepts\n(assigner personnes)" as UC3
+    usecase "Lancer le projet\n(date = prochain j. ouvrable)" as UC4
+    usecase "Modifier infos projet" as UC5
+    usecase "Supprimer un projet" as UC6
+    usecase "Gerer responsables\ndu projet" as UC7
+    usecase "Consulter avancement\nglobal (j. ouvrables)" as UC8
+    usecase "Exporter etat PDF" as UC9
+}
+
+RE --> UC1
+RE --> UC8
+RE --> UC9
+RP --> UC2
+RP --> UC3
+RP --> UC4
+RP --> UC5
+RP --> UC7
+SP --> UC1
+SP --> UC8
+SP --> UC9
+SA --> UC2
+SA --> UC3
+SA --> UC4
+SA --> UC6
+SA --> UC7
+
+UC4 ..> UC3 : <<include>>
+@enduml

@@ -1,0 +1,32 @@
+@startuml UC_Chatbot
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Chatbot — Chatbot IA RAG\n(Super Admin seulement)
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin" as SA
+
+rectangle "Chatbot IA (RAG)" {
+    usecase "Poser une question\nen langage naturel" as UC1
+    usecase "Actualiser index FAISS\n(re-indexer base GP)" as UC2
+    usecase "Verifier etat\nservice Python" as UC3
+}
+
+' ── Acteurs secondaires → droite ───────────────────────────────
+actor "LLM Local\n(Gemma 4 / Ollama)" as LLM
+
+SA  --> UC1
+SA  --> UC2
+SA  --> UC3
+UC1 --> LLM : <<include>>
+UC2 --> LLM : <<include>>
+@enduml

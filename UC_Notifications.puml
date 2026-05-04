@@ -1,0 +1,49 @@
+@startuml UC_Notifications
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Notifications — Notifications
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin"        as SA
+actor "Superviseur Projet" as SP
+actor "Responsable Etape"  as RE
+
+rectangle "Notifications" {
+    usecase "Consulter ses\nnotifications" as UC1
+    usecase "Marquer comme lue" as UC2
+    usecase "Marquer tout comme lu" as UC3
+    usecase "Supprimer une notification" as UC4
+    usecase "Diffuser une alerte\n(broadcast a tous)" as UC5
+    usecase "Verifier retards\nautomatiquement" as UC6
+    usecase "Gerer projets\nfavoris (filtrage)" as UC7
+    usecase "Recevoir notification\nlancement / fin etape" as UC8
+    usecase "Recevoir notification\netape bloquee" as UC9
+    usecase "Recevoir notification\nretard detecte" as UC10
+}
+
+RE --> UC1
+RE --> UC2
+RE --> UC3
+RE --> UC4
+RE --> UC8
+RE --> UC9
+RE --> UC10
+SA --> UC1
+SA --> UC5
+SA --> UC6
+SP --> UC1
+SP --> UC2
+SP --> UC7
+
+UC5 ..> UC1  : <<include>>
+UC6 ..> UC10 : <<include>>
+@enduml

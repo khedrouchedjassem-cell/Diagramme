@@ -1,0 +1,112 @@
+@startuml DS_FluxEtapes_1
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Flux des Etapes (1/2)
+
+actor       "Responsable Etape\nou Super Admin"  as RE
+participant "Frontend\n(React)"                  as FE
+participant "ProjetController\n(.NET)"           as PC
+participant "NotificationService"                as NS
+participant "GPDbContext\n(SQL Server)"          as DB
+
+note over RE, DB
+  Etats possibles :
+  [Inactif] → [actif] → [Termine]
+                ↓ ↑
+           [En attente]
+end note
+
+== FLUX 1 : Inactif → actif (Lancement) ==
+
+RE -> FE : Clique "Lancer l'etape"
+FE -> PC : POST /api/projet/{pId}/etape/{eId}/lancer
+
+PC -> DB : TProjets.FindAsync(pId)
+DB --> PC : TProjet (dateDebut != null)
+
+alt Projet non lance
+    PC --> FE : 400 "Lancez d'abord le projet"
+end
+
+PC -> DB : TEtapes.Include(RStatusEtapes)\n.FirstOrDefault(eId)
+DB --> PC : TEtape + statut courant
+
+alt StatusCourant == "actif"
+    PC --> FE : 400 "Deja en cours"
+end
+alt StatusCourant == "Termine"
+    PC --> FE : 400 "Deja terminee"
+end
+
+opt Sous-etape (IdEtapeMere != null)
+    PC -> DB : TEtapes.FirstOrDefault(idEtapeMere)
+    DB --> PC : EtapeMere
+    alt StatusMere != "actif"
+        PC --> FE : 400 "La mere doit etre actif"
+    end
+end
+
+opt A une precedente (IdEtapePrecedent != null)
+    PC -> DB : TEtapes.FirstOrDefault(idEtapePrecedent)
+    DB --> PC : EtapePrecedente
+    alt StatusPrec != "Termine"
+        PC --> FE : 400 "La precedente doit etre Terminee"
+    end
+end
+
+PC -> PC  : dateLancement = ProchainJourOuvrable(today)
+PC -> DB  : etape.DateDebut = dateLancement\nRStatusEtapes.Add("actif", now)
+PC -> DB  : SaveChangesAsync()
+PC -> NS  : NotifierEtapeAsync(pId, eId, "lancement")
+NS --> PC : (async)
+PC --> FE : 200 OK { dateDebut, dateFinPrevue }
+
+== FLUX 2 : actif → En attente (Blocage) ==
+
+RE -> FE : Clique "Bloquer" + choisit un probleme
+FE -> PC : POST /api/projet/{pId}/etape/{eId}/attente\n{ idProbleme, observation }
+
+PC -> DB : TEtapes.Include(RStatusEtapes)\n.FirstOrDefault(eId)
+DB --> PC : TEtape (status doit etre "actif")
+
+alt StatusCourant != "actif"
+    PC --> FE : 400 "L'etape doit etre actif"
+end
+
+PC -> DB : TProblemes.FindAsync(idProbleme)
+DB --> PC : TProbleme
+
+PC -> DB : RStatusEtapes.Add("En attente", now)\nREtapeProblemes.Add{ idEtape, idProbleme,\ndate=now, observation }
+PC -> DB : SaveChangesAsync()
+PC -> NS : NotifierEtapeAsync(pId, eId, "attente")
+NS --> PC : (async)
+PC --> FE : 200 OK
+
+== FLUX 3 : En attente → actif (Relancement) ==
+
+RE -> FE : Clique "Relancer"
+FE -> PC : POST /api/projet/{pId}/etape/{eId}/relancer
+
+PC -> DB : TEtapes.Include(RStatusEtapes)\n.FirstOrDefault(eId)
+DB --> PC : TEtape (status doit etre "En attente")
+
+alt StatusCourant != "En attente"
+    PC --> FE : 400 "L'etape doit etre En attente"
+end
+
+PC -> DB : RStatusEtapes.Add("actif", now)
+PC -> DB : SaveChangesAsync()
+PC -> NS : NotifierEtapeAsync(pId, eId, "relancement")
+NS --> PC : (async)
+PC --> FE : 200 OK
+
+@enduml

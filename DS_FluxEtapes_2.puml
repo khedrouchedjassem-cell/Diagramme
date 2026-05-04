@@ -1,0 +1,72 @@
+@startuml DS_FluxEtapes_2
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Flux des Etapes (2/2)
+
+actor       "Responsable Etape\nou Super Admin"  as RE
+participant "Frontend\n(React)"                  as FE
+participant "ProjetController\n(.NET)"           as PC
+participant "NotificationService"                as NS
+participant "GPDbContext\n(SQL Server)"          as DB
+
+== FLUX 4 : actif → Termine ==
+
+RE -> FE : Clique "Terminer"
+FE -> PC : POST /api/projet/{pId}/etape/{eId}/complete
+
+PC -> DB : TEtapes.Include(RStatusEtapes)\n.FirstOrDefault(eId)
+DB --> PC : TEtape
+
+alt StatusCourant == "Termine"
+    PC --> FE : 400 "Deja terminee"
+end
+alt StatusCourant == "En attente"
+    PC --> FE : 400 "Relancez d'abord"
+end
+alt StatusCourant != "actif"
+    PC --> FE : 400 "Doit etre actif"
+end
+
+opt Etape principale (IdEtapeMere == null)
+    PC -> DB : TEtapes.Where(IdEtapeMere == eId)\n.Include(RStatusEtapes)
+    DB --> PC : sousEtapes
+    alt Sous-etapes non terminees
+        PC --> FE : 400 { sousEtapesNonTerminees[] }
+    end
+end
+
+PC -> DB : RStatusEtapes.Add("Termine", now)
+PC -> DB : SaveChangesAsync()
+PC -> NS : NotifierEtapeAsync(pId, eId, "termine")
+NS --> PC : (async)
+PC --> FE : 200 OK { avancement: 100.0 }
+
+== FLUX 5 : Verification automatique des retards ==
+
+PC -> DB : TEtapes.Include(Template, RStatusEtapes)\n.Where(DateDebut != null)
+DB --> PC : etapes actives
+
+loop Pour chaque etape
+    PC -> PC : statusCourant == "actif" ?
+    PC -> PC : dateFinPrevue = dateDebut +\nduree (jours ouvrables, Ven+Sam exclus)
+    PC -> PC : today > dateFinPrevue → en retard
+    PC -> DB : TNotifications.AnyAsync\n(type=="retard" && date>=today && titre.Contains(libelle))
+    DB --> PC : dejaNotifie : bool
+    alt En retard et pas encore notifie
+        PC -> NS : NotifierEtapeAsync(pId, eId, "retard")
+        NS --> PC : (async)
+    end
+end
+
+PC --> FE : 200 OK "Verification effectuee"
+
+@enduml

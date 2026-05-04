@@ -1,0 +1,204 @@
+@startuml ARCH_GP_Global
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+
+skinparam rectangleBackgroundColor white
+skinparam rectangleBorderColor #1A5FA8
+skinparam rectangleFontStyle bold
+
+skinparam componentBackgroundColor white
+skinparam componentBorderColor #1A5FA8
+skinparam componentFontSize 11
+
+skinparam databaseBackgroundColor #EBF5FB
+skinparam databaseBorderColor #1A5FA8
+
+skinparam nodeBackgroundColor #EBF5FB
+skinparam nodeBorderColor #1A5FA8
+
+skinparam ArrowColor #1A5FA8
+skinparam ArrowThickness 1.5
+
+skinparam packageBackgroundColor #FAFEFF
+skinparam packageBorderColor #2E86C1
+skinparam packageFontStyle bold
+skinparam packageFontSize 12
+
+title Architecture Globale — Systeme GP (Gestion de Projets)
+
+' =====================================================================
+' COUCHE PRESENTATION (FRONTEND)
+' =====================================================================
+package "Couche Presentation — Client Web" #EBF5FB {
+
+    package "Application React 18 / TypeScript" {
+        component "Pages & Routing\n(React Router)" as PAGES
+        component "Composants UI\n(TailwindCSS)" as UI
+        component "Gestion des etats\n(Zustand / React Query)" as STATE
+        component "Services HTTP\n(Axios + JWT Bearer)" as SVC
+    }
+
+    note bottom of PAGES
+      Dashboard, Projets, Templates,
+      Notifications, Admin, Chatbot
+    end note
+}
+
+' =====================================================================
+' COUCHE APPLICATION (BACKEND)
+' =====================================================================
+package "Couche Application — Backend .NET" #EBF5FB {
+
+    package "API REST — ASP.NET Core 8" {
+
+        package "Controllers" {
+            component "AuthController" as AC
+            component "ProjetController" as PC
+            component "TemplateController" as TC
+            component "NotificationController" as NC
+            component "PersonneController" as PEC
+            component "EntitieController" as EC
+            component "ChatbotController" as CC
+        }
+
+        package "Services" {
+            component "JwtService\n(HMAC-SHA256)" as JWTS
+            component "NotificationService\n(CAS 1,2,3,4)" as NS
+            component "SiService\n(HTTP Client)" as SIS
+            component "PersonneSyncService\n(Parallele)" as PSS
+            component "ChatbotProxyService\n(HTTP Client)" as CPS
+        }
+
+        package "Middleware" {
+            component "JWT Authentication\n(Bearer Token)" as JWT
+            component "Session Manager" as SESSION
+            component "CORS Policy" as CORS
+            component "Static Files\n(wwwroot/uploads)" as STATIC
+        }
+
+    }
+
+    database "EF Core\n(ORM)" as EF
+
+}
+
+' =====================================================================
+' COUCHE DONNEES (BASE DE DONNEES)
+' =====================================================================
+package "Couche Donnees" #EBF5FB {
+
+    database "SQL Server\n(Base GP)" as DB {
+        component "T_Personne\nT_Entitie" as DB1
+        component "T_Template\nT_EtapeTemplate" as DB2
+        component "T_Projet\nT_Etape" as DB3
+        component "T_Notification\nR_Notification_Personne" as DB4
+    }
+
+}
+
+' =====================================================================
+' SERVEURS EXTERNES
+' =====================================================================
+package "Serveurs Externes" #FEFEFE {
+
+    node "Serveur\nAuthentification" as AUTH {
+        component "/RequestAuth\n/Login\n/CheckAuthToken\n/Logout" as AUTH_API
+    }
+
+    node "Serveur SI\n(Information)" as SI {
+        component "/getUserByPartName\n/getUserBySiEmp\n/getEntityByName\n/checkToken" as SI_API
+    }
+
+}
+
+' =====================================================================
+' SERVICE CHATBOT (PYTHON)
+' =====================================================================
+package "Service Chatbot IA — Python" #EBF5FB {
+
+    node "Serveur FastAPI\n(localhost:8000)" as PY {
+        component "RAG Engine\n(FAISS Index)" as RAG
+        component "LLM Local\n(Gemma 4 / Ollama)" as LLM
+        component "Embedding Model\n(MiniLM-L12)" as EMB
+    }
+
+    database "Donnees GP\n(JSON / FAISS)" as FAISS {
+        component "gp_chunks.json" as CHUNKS
+        component "gp_index.faiss" as INDEX
+    }
+
+}
+
+' =====================================================================
+' ACTEURS
+' =====================================================================
+actor "Utilisateur\n(Navigateur)" as USR
+actor "Super Admin\n(Navigateur)" as ADM
+
+' =====================================================================
+' RELATIONS — PRESENTATION ↔ APPLICATION
+' =====================================================================
+USR  --> PAGES      : HTTPS
+ADM  --> PAGES      : HTTPS
+PAGES --> SVC       : appels internes
+SVC  --> AC         : POST /api/auth/*\nHTTPS + JSON
+SVC  --> PC         : GET/POST /api/projet/*\nBearer Token
+SVC  --> TC         : GET/POST /api/template/*
+SVC  --> NC         : GET/PUT /api/notification/*
+SVC  --> PEC        : GET/POST /api/personne/*
+SVC  --> EC         : GET/POST /api/entitie/*
+SVC  --> CC         : POST /api/chatbot/*
+
+' =====================================================================
+' RELATIONS — MIDDLEWARE
+' =====================================================================
+AC   --> JWT        : valide token
+PC   --> JWT        : valide token
+JWT  --> SESSION    : synchronise
+CORS --> SVC        : autorise origines
+
+' =====================================================================
+' RELATIONS — APPLICATION ↔ SERVICES
+' =====================================================================
+AC   --> JWTS       : genere JWT
+PC   --> NS         : notifie
+TC   --> NS         : notifie
+NC   --> NS         : declenche
+PEC  --> SIS        : recherche SI
+PEC  --> PSS        : synchronise
+CC   --> CPS        : proxy requetes
+
+' =====================================================================
+' RELATIONS — APPLICATION ↔ DONNEES
+' =====================================================================
+AC   --> EF         : TPersonnes
+PC   --> EF         : TProjets, TEtapes
+TC   --> EF         : TTemplates
+NC   --> EF         : TNotifications
+PEC  --> EF         : TPersonnes
+EC   --> EF         : TEntities
+NS   --> EF         : TNotifications\nRNotificationPersonnes
+EF   --> DB         : SQL Queries\n(Entity Framework Core)
+
+' =====================================================================
+' RELATIONS — APPLICATION ↔ SERVEURS EXTERNES
+' =====================================================================
+AC   --> AUTH       : RequestAuth\nCheckAuthToken\nHTTPS
+SIS  --> SI         : getUserByPartName\ngetUserBySiEmp\nBearer JWT
+
+' =====================================================================
+' RELATIONS — APPLICATION ↔ CHATBOT
+' =====================================================================
+CPS  --> PY         : POST /question\nPOST /refresh\nGET /health\nHTTP
+
+' =====================================================================
+' RELATIONS INTERNES — CHATBOT
+' =====================================================================
+RAG  --> EMB        : vectorise question
+RAG  --> INDEX      : recherche top-K chunks
+RAG  --> LLM        : genere reponse (Ollama API)
+LLM  --> CHUNKS     : contexte recupere
+
+@enduml

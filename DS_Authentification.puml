@@ -1,0 +1,89 @@
+@startuml DS_Authentification
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Authentification (Flux 3 Etapes)
+
+actor       "Utilisateur"                    as U
+participant "Frontend\n(React)"              as FE
+participant "AuthController\n(.NET)"         as AC
+participant "Serveur\nAuthentification"      as AUTH
+participant "GPDbContext\n(SQL Server)"      as DB
+participant "JwtService"                     as JWT
+
+== ETAPE 1 : Demande d'authentification ==
+
+U  -> FE   : Saisit compteSiEMP\n(ex: benali.ahmed)
+FE -> AC   : POST /api/auth/login\n{ compteSiEMP }
+
+AC -> DB   : TPersonnes.FirstOrDefault\n(p.CompteSiEmp == compteSiEMP)
+DB --> AC  : TPersonne (ou null)
+
+alt Personne non trouvee en base
+    AC --> FE : 401 Unauthorized\n"Compte introuvable en base GP"
+    FE --> U  : Erreur affichee
+else Personne trouvee
+    AC -> AUTH : GET /RequestAuth\n?idApp=GP&compteUtilisateur=benali.ahmed
+    AUTH --> AC : idRequest (token temporaire)
+    AC --> FE : 200 OK\n{ redirectUrl, idRequest }
+end
+
+== ETAPE 2 : Saisie mot de passe ==
+
+FE -> AUTH : Redirect vers /Login\n?IdRequest={idRequest}
+AUTH --> U : Page login (saisie mot de passe)
+U  -> AUTH : Saisit mot de passe
+AUTH -> AUTH : Verifie identite utilisateur
+
+alt Mot de passe incorrect
+    AUTH --> U : Erreur authentification
+else Authentification reussie
+    AUTH -> AUTH : Genere AuthToken
+    AUTH --> FE  : Redirect vers frontend\n?AuthToken={authToken}
+end
+
+== ETAPE 3 : Recuperation du JWT ==
+
+FE -> AC   : GET /api/auth/response-auth\n?AuthToken={authToken}
+AC -> AUTH : GET /CheckAuthToken\n?idApp=GP&token={authToken}
+AUTH -> AUTH : Verifie validite du token
+AUTH --> AC : compteSiEMP (benali.ahmed)
+
+AC -> DB   : TPersonnes.FirstOrDefault\n(p.CompteSiEmp == compteSiEMP)
+DB --> AC  : TPersonne
+
+AC -> DB   : RResponsableProjets.Any(idPersonne)
+DB --> AC  : estResponsableProjet : bool
+
+AC -> DB   : RResponsableEtapes.Any(idPersonne)
+DB --> AC  : estResponsableEtape : bool
+
+AC -> JWT  : CalculerRoleEffectif\n(role, estRespProjet, estRespEtape)
+JWT --> AC : roleEffectif
+
+AC -> JWT  : GenererToken\n(compteSiEMP, id, nom, prenom,\nrole, estRespProjet, estRespEtape,\nroleEffectif)
+JWT -> JWT : Signe avec cle secrete\n(HMAC-SHA256, 8h)
+JWT --> AC : tokenStr + expiration
+
+AC -> AC   : Session.SetString\n(compteSiEMP, idPersonne, role)
+
+AC --> FE  : 200 OK — AuthResponseDto\n{ token, idPersonne, nom, prenom,\nrole, roleEffectif, expiration,\nnomAr, prenomAr, gr, siEmp }
+
+FE -> FE   : Stocke JWT dans localStorage
+FE --> U   : Redirection vers Dashboard
+
+note over U, JWT
+  Toutes les requetes suivantes incluent :
+  Authorization: Bearer {token}
+end note
+
+@enduml

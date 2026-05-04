@@ -1,0 +1,101 @@
+@startuml DS_CreationTemplate
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Creation d'un Template
+
+actor       "Admin Template\nou Super Admin"      as AT
+participant "Frontend\n(React)"                   as FE
+participant "TemplateController\n(.NET)"           as TC
+participant "GPDbContext\n(SQL Server)"            as DB
+
+== Creation du template principal ==
+
+AT -> FE : Saisit nom, description, version\net definit les etapes
+FE -> TC : POST /api/template\n{ nomTemplate, description, version, etapes[] }
+
+TC -> TC : Valide nomTemplate != null
+
+loop Pour chaque etape dans dto.Etapes
+    TC -> DB : TTypes.FindAsync(idType)
+    DB --> TC : TType (ou null)
+
+    alt Type invalide
+        TC --> FE : 400 Bad Request\n"Type Id=X n'existe pas"
+    end
+
+    TC -> TC : new TEtapeTemplate\n{ libelle, ordreEtape, duree, idType }
+
+    opt Si optionnelText fourni
+        TC -> TC : new TOptionnel { text }
+    end
+
+    loop Pour chaque idConcept
+        TC -> DB : TConcepts.AnyAsync(id)
+        DB --> TC : existe : bool
+        TC -> TC : new RResposableEtapeTemplate\n{ idConcept, idPersonne=null }
+    end
+
+    loop Pour chaque idPersonne directe
+        TC -> DB : TPersonnes.AnyAsync(id)
+        DB --> TC : existe : bool
+        TC -> TC : new RResposableEtapeTemplate\n{ idConcept=null, idPersonne }
+    end
+
+    opt Sous-etapes definies
+        TC -> TC : recursion AjouterSousEtapes\n(sousEtapes, etapeMere)
+    end
+end
+
+TC -> TC : Lier les precedences\n(ordreEtape → idEtapeTemplatePrecedent)
+
+TC -> DB : TTemplates.Add(template)
+TC -> DB : SaveChangesAsync()
+DB --> TC : template.Id
+
+TC --> FE : 201 Created { id }
+
+== Ajout d'une etape au template existant ==
+
+AT -> FE : Ajoute une nouvelle etape
+FE -> TC : POST /api/template/{id}/etape\n{ libelle, duree, idType,\nidEtapeTemplatePrecedent?,\nidConcepts[], idPersonnes[] }
+
+TC -> DB : TTemplates.Include(etapes)\n.FirstOrDefault(id)
+DB --> TC : TTemplate avec etapes
+
+TC -> TC : nouvelOrdre = max(ordres) + 1
+
+opt Etape precedente specifiee
+    TC -> TC : chercher etape\navec OrdreEtape == valeur
+    alt Introuvable
+        TC --> FE : 400 "Aucune etape avec OrdreEtape=X"
+    end
+    TC -> TC : lier precedente
+end
+
+TC -> DB : SaveChangesAsync()
+TC --> FE : 200 OK { etapeId, ordreEtape }
+
+== Ajout d'une sous-etape ==
+
+AT -> FE : Ajoute une sous-etape a une etape principale
+FE -> TC : POST /api/template/{id}/etape/{etapeId}/sous-etape\n{ libelle, duree, idType, ... }
+
+TC -> DB : Cherche etape principale\n(IdEtapeTemplateMere == null)
+DB --> TC : TEtapeTemplate (etape mere)
+
+TC -> TC : ordreEtape parmi les sous-etapes existantes
+TC -> TC : sousEtape.IdEtapeTemplateMereNavigation\n= etapeMere
+
+TC -> DB : SaveChangesAsync()
+TC --> FE : 200 OK { sousEtapeId, etapeMere }
+
+@enduml

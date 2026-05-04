@@ -1,0 +1,37 @@
+@startuml UC_Auth
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Auth — Authentification
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Responsable Etape\n(tous les utilisateurs)" as RE
+
+rectangle "Authentification" {
+    usecase "Se connecter\n(flux 3 etapes)" as UC1
+    usecase "Saisir mot de passe\n(page MockAuth)" as UC2
+    usecase "Obtenir token JWT" as UC3
+    usecase "Consulter son profil" as UC4
+    usecase "Consulter mes etapes" as UC5
+    usecase "Se deconnecter" as UC6
+}
+
+' ── Acteurs secondaires → droite ───────────────────────────────
+actor "Serveur\nAuthentification" as AUTH
+
+RE  --> UC1
+RE  --> UC4
+RE  --> UC5
+RE  --> UC6
+UC1 ..> UC2  : <<include>>
+UC2 ..> UC3  : <<include>>
+UC1 --> AUTH
+@enduml

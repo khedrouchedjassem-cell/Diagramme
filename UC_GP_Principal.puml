@@ -1,0 +1,69 @@
+@startuml UC_GP_Principal
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam rectangleBackgroundColor #EBF5FB
+skinparam rectangleBorderColor #1A5FA8
+skinparam ArrowColor #1A5FA8
+skinparam ArrowThickness 1.2
+
+title Diagramme des Cas d'Utilisation — Systeme GP\n[UML 2.0 — Diagramme Principal avec References]
+
+' ── Acteurs PRINCIPAUX → gauche (declares AVANT le rectangle) ──
+actor "Super Admin"        as SA
+actor "Admin Template"     as AT
+actor "Superviseur Projet" as SP
+actor "Responsable Projet" as RP
+actor "Responsable Etape"  as RE
+
+RE <|-- RP
+RP <|-- AT
+AT <|-- SA
+
+' ── Systeme ────────────────────────────────────────────────────
+rectangle "Systeme GP" {
+    rectangle "ref [UC_Auth]\n___________________________\nAuthentification" as R1
+    rectangle "ref [UC_Utilisateurs]\n___________________________\nUtilisateurs & Entites" as R2
+    rectangle "ref [UC_Templates]\n___________________________\nGestion des Templates" as R3
+    rectangle "ref [UC_Projets]\n___________________________\nGestion des Projets" as R4
+    rectangle "ref [UC_Etapes]\n___________________________\nGestion des Etapes" as R5
+    rectangle "ref [UC_Notifications]\n___________________________\nNotifications" as R6
+    rectangle "ref [UC_Chatbot]\n___________________________\nChatbot IA (RAG)" as R7
+    rectangle "ref [UC_ServeurSI]\n___________________________\nServeur SI (Information)" as R8
+}
+
+' ── Acteurs SECONDAIRES → droite (declares APRES le rectangle) ─
+actor "Serveur\nAuthentification" as AUTH
+actor "Serveur SI\n(Information)" as SI
+actor "LLM Local\n(Gemma 4)"      as LLM
+
+' ── Liens acteurs principaux → packages ────────────────────────
+RE --> R1
+RE --> R4
+RE --> R5
+RE --> R6
+
+RP --> R4
+RP --> R5
+
+AT --> R2
+AT --> R3
+AT --> R8
+
+SP --> R4
+SP --> R6
+
+SA --> R2
+SA --> R6
+SA --> R7
+SA --> R8
+
+' ── Liens packages → acteurs secondaires ───────────────────────
+R1 --> AUTH
+R8 --> SI
+R7 --> LLM
+@enduml

@@ -1,0 +1,49 @@
+@startuml UC_Utilisateurs
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Utilisateurs — Utilisateurs & Entites
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin"    as SA
+actor "Admin Template" as AT
+actor "Superviseur"    as SP
+
+rectangle "Utilisateurs & Entites" {
+    usecase "Lister les utilisateurs" as UC1
+    usecase "Modifier le role\nd'un utilisateur" as UC2
+    usecase "Ajouter personne locale\n(si_emp = null)" as UC3
+    usecase "Modifier personne" as UC4
+    usecase "Supprimer personne" as UC5
+    usecase "Rechercher personne\n(local + SI parallele)" as UC6
+    usecase "Synchroniser personne\ndepuis SI" as UC7
+    usecase "Creer / Modifier entite" as UC8
+    usecase "Assigner personne\na une entite" as UC9
+}
+
+' ── Acteurs secondaires → droite ───────────────────────────────
+actor "Serveur SI\n(Information)" as SI
+
+SA --> UC1
+SA --> UC2
+SA --> UC5
+SA --> UC8
+SA --> UC9
+AT --> UC3
+AT --> UC4
+AT --> UC6
+AT --> UC7
+SP --> UC6
+
+UC7 ..> UC6 : <<extend>>
+UC6 --> SI
+UC7 --> SI
+@enduml

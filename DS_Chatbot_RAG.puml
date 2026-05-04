@@ -1,0 +1,121 @@
+@startuml DS_Chatbot_RAG
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+skinparam sequenceGroupBorderColor #16A34A
+skinparam sequenceGroupFontColor #14532D
+skinparam sequenceGroupBackgroundColor #F0FDF4
+
+title Diagramme de Sequence — Chatbot IA RAG (GP)
+
+actor       "Super Admin"                        as SA
+participant "ChatbotController\n(.NET)"          as CC
+participant "ChatbotProxyService\n(.NET)"         as CPS
+participant "FastAPI\n(Python :8000)"            as API
+participant "RAG Engine\n(rag_engine.py)"        as RAG
+participant "Embedding Model\n(MiniLM-L12-v2)"   as EMB
+participant "FAISS Index\n(gp_index.faiss)"      as FAISS
+participant "LLM Local\n(Gemma 4 / Ollama)"      as LLM
+
+== PHASE 1 — INDEXING (hors ligne, une seule fois) ==
+
+note over API, FAISS
+  Exécuté au démarrage ou via POST /refresh
+  (Super Admin uniquement)
+end note
+
+SA  -> CC  : POST /api/chatbot/refresh\nAuthorization: Bearer {JWT}
+CC  -> CPS : refreshIndex()
+CPS -> API : POST /refresh
+
+API -> RAG : rebuild()
+
+RAG -> RAG : extract_data.py\n→ requêtes SQL sur base GP\n(T_Projet, T_Etape, T_Personne...)
+
+RAG -> RAG : Découpage en 130 chunks\n(gp_chunks.json)
+
+loop Pour chaque chunk
+    RAG -> EMB : encode(chunk_texte)
+    EMB -> EMB : Vectorisation\n→ vecteur [384 dimensions]
+    EMB --> RAG : vecteur float[]
+end
+
+RAG -> FAISS : index.add(vecteurs)
+FAISS -> FAISS : Stockage\n(gp_index.faiss)
+FAISS --> RAG : index construit (130 vecteurs)
+
+RAG --> API : { nbChunks: 130, dureeSec: 12.3 }
+API --> CPS : { message: "OK", nbChunks: 130 }
+CPS --> CC  : ChatbotRefreshDto
+CC  --> SA  : 200 OK { message, nbChunks, dureeSec }
+
+== PHASE 2 — RETRIEVAL & GENERATION (en ligne) ==
+
+SA  -> CC  : POST /api/chatbot/question\nAuthorization: Bearer {JWT}\n{ texte: "Qui est responsable du projet X ?" }
+
+CC  -> CC  : Vérifie JWT + role\n(super_admin requis)
+
+CC  -> CPS : poserQuestion(texte, jwt)
+CPS -> API : POST /question\n{ texte, token }
+
+API -> RAG : search(question)
+
+group Etape 1 — Vectorisation de la question
+    RAG -> EMB : encode("Qui est responsable du projet X ?")
+    EMB -> EMB : Calcul vecteur question\n[384 dimensions]
+    EMB --> RAG : query_vector float[]
+end
+
+group Etape 2 — Recherche par similarite cosinus
+    RAG -> FAISS : search(query_vector, top_k=15)
+    FAISS -> FAISS : Calcul similarite cosinus\nentre query_vector et\nles 130 vecteurs indexés
+    FAISS --> RAG : top-K chunks\n[{ texte, score }, ...]
+    note right of FAISS
+      Score 0.94: "Projet X — Benali Ahmed, responsable..."
+      Score 0.89: "Étape Analyse — responsable: Ahmed..."
+      Score 0.82: "Étape Dev — responsable: Omar Kaci..."
+      ...
+    end note
+end
+
+group Etape 3 — Construction du prompt
+    RAG -> RAG : Assemble le prompt:\n"Contexte:\n{chunks pertinents}\n\nQuestion: {question}\nRéponds en français."
+end
+
+group Etape 4 — Generation LLM
+    RAG -> LLM : ollama.chat(model="gemma4:e4b",\n  messages=[{role:system, content:prompt}])
+    LLM -> LLM : Inférence GPU (GTX 1650)\nGénération token par token
+    LLM --> RAG : "Ahmed Benali est responsable\ndu projet X, ainsi que..."
+end
+
+RAG --> API : { reponse, nbChunks, chunksUtilises[] }
+
+API --> CPS : ChatbotReponseDto\n{ question, reponse, nbChunks,\nmodele, chunksUtilises }
+
+CPS --> CC  : dto
+CC  --> SA  : 200 OK\n{ reponse: "Ahmed Benali est responsable...",\nnbChunks: 15, modele: "gemma4:e4b" }
+
+== PHASE 3 — VERIFICATION SANTE SERVICE ==
+
+SA  -> CC  : GET /api/chatbot/health
+CC  -> CPS : checkHealth()
+CPS -> API : GET /health
+
+alt Service Python actif
+    API --> CPS : { chatbot_python: "running" }
+    CPS --> CC  : HealthDto
+    CC  --> SA  : 200 OK { chatbot_python: "running" }
+else Service Python arrete
+    API --> CPS : timeout / connection refused
+    CPS --> CC  : exception
+    CC  --> SA  : 503 Service Unavailable
+end
+
+@enduml

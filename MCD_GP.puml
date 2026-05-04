@@ -1,0 +1,347 @@
+@startuml MCD_GP_V2
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+
+skinparam classBackgroundColor white
+skinparam classBorderColor #1A5FA8
+skinparam classHeaderBackgroundColor #D6EAF8
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+
+skinparam packageBackgroundColor #FAFEFF
+skinparam packageBorderColor #2E86C1
+skinparam packageFontSize 12
+skinparam packageFontStyle bold
+
+skinparam ArrowColor #1A5FA8
+skinparam ArrowThickness 1.2
+skinparam linetype ortho
+
+' Style pour les ASSOCIATIONS (cercle/ovale Merise)
+skinparam class<<association>> {
+    BackgroundColor #FFF9E6
+    BorderColor #E67E22
+    HeaderBackgroundColor #FDEBD0
+    BorderStyle dashed
+}
+
+title Modele Conceptuel de Donnees — Systeme GP [Merise]
+
+' =====================================================================
+' PACKAGE — PERSONNES & ENTITES
+' =====================================================================
+package "Personnes & Entites" {
+
+    entity "T_PERSONNE" as PERS {
+        * id           : INT (PK)
+        --
+        nom            : VARCHAR(255)
+        prenom         : VARCHAR(255)
+        nom_ar         : VARCHAR(100)
+        prenom_ar      : VARCHAR(100)
+        compte_si_emp  : VARCHAR(100)
+        si_emp         : VARCHAR(50)
+        gr             : VARCHAR(100)
+        role           : VARCHAR(50)
+    }
+
+    entity "T_ENTITIE" as ENT {
+        * id  : INT (PK)
+        --
+        nom   : VARCHAR(255)
+    }
+
+    ' Association APPARTIENT (T_PERSONNE ↔ T_ENTITIE)
+    class "appartient" as APP <<association>> {
+        (#id_personne, #id_entitie)
+    }
+
+}
+
+' =====================================================================
+' PACKAGE — TEMPLATES
+' =====================================================================
+package "Templates" {
+
+    entity "T_TEMPLATE" as TPL {
+        * id           : INT (PK)
+        --
+        nom_template   : VARCHAR(255)
+        description    : VARCHAR(MAX)
+        version        : VARCHAR(50)
+    }
+
+    entity "T_ETAPE_TEMPLATE" as ET {
+        * id            : INT (PK)
+        --
+        libelle         : VARCHAR(255)
+        ordre_etape     : INT
+        duree           : INT
+    }
+
+    entity "T_TYPE" as TYP {
+        * id   : INT (PK)
+        --
+        type   : VARCHAR(50)
+    }
+
+    entity "T_OPTIONNEL" as OPT {
+        * id   : INT (PK)
+        --
+        text   : VARCHAR(MAX)
+    }
+
+    entity "T_CONCEPT" as CON {
+        * id   : INT (PK)
+        --
+        nom    : VARCHAR(255)
+    }
+
+    ' Association CONTIENT (T_TEMPLATE ↔ T_ETAPE_TEMPLATE)
+    class "contient" as CONT <<association>> {
+        (#id_template, #id_etape_template)
+    }
+
+    ' Association EST_DE_TYPE (T_ETAPE_TEMPLATE ↔ T_TYPE)
+    class "est_de_type" as EDT <<association>> {
+        (#id_etape_template, #id_type)
+    }
+
+    ' Association A_OPTIONNEL (T_ETAPE_TEMPLATE ↔ T_OPTIONNEL)
+    class "a_optionnel" as AOP <<association>> {
+        (#id_etape_template, #id_optionnel)
+    }
+
+    ' Association PRECEDENTE (T_ETAPE_TEMPLATE ↔ T_ETAPE_TEMPLATE)
+    class "precedente_tpl" as PREDT <<association>> {
+        (#id_etape, #id_etape_precedent)
+    }
+
+    ' Association MERE_TPL (T_ETAPE_TEMPLATE ↔ T_ETAPE_TEMPLATE)
+    class "mere_tpl" as MERET <<association>> {
+        (#id_etape_mere, #id_sous_etape)
+    }
+
+    ' Association RESPONSABLE_TEMPLATE
+    ' (T_ETAPE_TEMPLATE ↔ T_CONCEPT ou T_PERSONNE)
+    class "responsable_template" as RESP_TPL <<association>> {
+        (#id_etape_template, #id_concept)
+        ou
+        (#id_etape_template, #id_personne)
+    }
+
+}
+
+' =====================================================================
+' PACKAGE — PROJETS & ETAPES
+' =====================================================================
+package "Projets & Etapes" {
+
+    entity "T_PROJET" as PRJ {
+        * id           : INT (PK)
+        --
+        nom_projet     : VARCHAR(255)
+        description    : VARCHAR(MAX)
+        date_debut     : DATETIME NULL
+    }
+
+    entity "T_ETAPE" as ETP {
+        * id          : INT (PK)
+        --
+        code_does     : VARCHAR(50)
+        date_debut    : DATETIME NULL
+        commentaire   : VARCHAR(MAX)
+    }
+
+    entity "T_STATUS" as STA {
+        * id     : INT (PK)
+        --
+        status   : VARCHAR(50)
+    }
+
+    entity "T_PROBLEMES" as PRB {
+        * id    : INT (PK)
+        --
+        text    : VARCHAR(MAX)
+    }
+
+    entity "T_PIECE_JOINT" as PJT {
+        * id    : INT (PK)
+        --
+        url     : VARCHAR(MAX)
+    }
+
+    ' Association BASE_SUR (T_PROJET ↔ T_TEMPLATE)
+    class "base_sur" as BAS <<association>> {
+        (#id_projet, #id_template)
+    }
+
+    ' Association CONTIENT_ETAPE (T_PROJET ↔ T_ETAPE)
+    class "contient_etape" as CONTE <<association>> {
+        (#id_projet, #id_etape)
+    }
+
+    ' Association INSTANCIE (T_ETAPE ↔ T_ETAPE_TEMPLATE)
+    class "instancie" as INST <<association>> {
+        (#id_etape, #id_etape_template)
+    }
+
+    ' Association PRECEDENTE_ETAPE (T_ETAPE ↔ T_ETAPE)
+    class "precedente_etape" as PREDE <<association>> {
+        (#id_etape, #id_etape_precedent)
+    }
+
+    ' Association MERE_ETAPE (T_ETAPE ↔ T_ETAPE)
+    class "mere_etape" as MEREE <<association>> {
+        (#id_etape_mere, #id_sous_etape)
+    }
+
+    ' Association A_STATUT (T_ETAPE ↔ T_STATUS)
+    ' Attribut timestamp dans l'association
+    class "a_statut" as ASTA <<association>> {
+        (#id_etape, #id_status)
+        --
+        timestamp : DATETIME
+    }
+
+    ' Association A_PROBLEME (T_ETAPE ↔ T_PROBLEMES)
+    class "a_probleme" as APB <<association>> {
+        (#id_etape, #id_probleme)
+        --
+        date        : DATETIME
+        observation : VARCHAR(MAX)
+    }
+
+    ' Association A_PIECE_JOINTE (T_ETAPE ↔ T_PIECE_JOINT)
+    class "a_piece_jointe" as APJ <<association>> {
+        (#id_etape, #id_piece_joint)
+    }
+
+    ' Association RESPONSABLE_PROJET (T_PROJET ↔ T_PERSONNE)
+    class "responsable_projet" as RPRJ <<association>> {
+        (#id_projet, #id_personne)
+        --
+        is_from_template : BIT
+    }
+
+    ' Association RESPONSABLE_ETAPE (T_ETAPE ↔ T_PERSONNE)
+    class "responsable_etape" as RETP <<association>> {
+        (#id_etape, #id_personne)
+        --
+        is_from_template : BIT
+    }
+
+    ' Association CONCEPT_RESOLU (T_PROJET ↔ T_CONCEPT ↔ T_PERSONNE)
+    ' Association ternaire
+    class "concept_resolu" as CRES <<association>> {
+        (#id_projet, #id_concept, #id_personne)
+    }
+
+}
+
+' =====================================================================
+' PACKAGE — NOTIFICATIONS
+' =====================================================================
+package "Notifications" {
+
+    entity "T_NOTIFICATION" as NOT {
+        * id       : INT (PK)
+        --
+        titre      : VARCHAR(255)
+        message    : VARCHAR(MAX)
+        date       : DATETIME
+        type       : VARCHAR(50)
+    }
+
+    ' Association NOTIFIE (T_NOTIFICATION ↔ T_PERSONNE)
+    class "notifie" as NOTIF <<association>> {
+        (#id_notification, #id_personne)
+        --
+        vu           : BIT
+        date_lecture : DATETIME NULL
+    }
+
+    ' Association FAVORI (T_PERSONNE ↔ T_PROJET)
+    class "superviseur_favori" as FAV <<association>> {
+        (#id_personne, #id_projet)
+    }
+
+}
+
+' =====================================================================
+' RELATIONS — PERSONNES & ENTITES
+' =====================================================================
+PERS  "0,N" --  APP   : " "
+ENT   "1,1" --  APP   : " "
+
+' =====================================================================
+' RELATIONS — TEMPLATES
+' =====================================================================
+TPL   "1,1" --  CONT      : " "
+ET    "0,N" --  CONT      : " "
+
+ET    "0,N" --  EDT       : " "
+TYP   "1,1" --  EDT       : " "
+
+ET    "0,N" --  AOP       : " "
+OPT   "0,1" --  AOP       : " "
+
+ET    "0,N" --  PREDT     : " "
+ET    "0,1" --  PREDT     : " "
+
+ET    "0,N" --  MERET     : " "
+ET    "0,1" --  MERET     : " "
+
+ET    "1,1" --  RESP_TPL  : " "
+CON   "0,1" --  RESP_TPL  : " "
+PERS  "0,1" --  RESP_TPL  : " "
+
+' =====================================================================
+' RELATIONS — PROJETS & ETAPES
+' =====================================================================
+PRJ   "0,N" --  BAS       : " "
+TPL   "1,1" --  BAS       : " "
+
+PRJ   "1,1" --  CONTE     : " "
+ETP   "0,N" --  CONTE     : " "
+
+ETP   "0,N" --  INST      : " "
+ET    "1,1" --  INST      : " "
+
+ETP   "0,N" --  PREDE     : " "
+ETP   "0,1" --  PREDE     : " "
+
+ETP   "0,N" --  MEREE     : " "
+ETP   "0,1" --  MEREE     : " "
+
+ETP   "1,1" --  ASTA      : " "
+STA   "0,N" --  ASTA      : " "
+
+ETP   "1,1" --  APB       : " "
+PRB   "0,N" --  APB       : " "
+
+ETP   "1,1" --  APJ       : " "
+PJT   "0,N" --  APJ       : " "
+
+PRJ   "1,1" --  RPRJ      : " "
+PERS  "0,N" --  RPRJ      : " "
+
+ETP   "1,1" --  RETP      : " "
+PERS  "0,N" --  RETP      : " "
+
+PRJ   "1,1" --  CRES      : " "
+CON   "0,N" --  CRES      : " "
+PERS  "0,N" --  CRES      : " "
+
+' =====================================================================
+' RELATIONS — NOTIFICATIONS
+' =====================================================================
+NOT   "1,1" --  NOTIF     : " "
+PERS  "0,N" --  NOTIF     : " "
+
+PERS  "1,1" --  FAV       : " "
+PRJ   "0,N" --  FAV       : " "
+
+@enduml

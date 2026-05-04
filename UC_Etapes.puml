@@ -1,0 +1,44 @@
+@startuml UC_Etapes
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam usecaseBackgroundColor white
+skinparam usecaseBorderColor #1A5FA8
+skinparam actorBackgroundColor white
+skinparam actorBorderColor #1A5FA8
+skinparam actorFontStyle bold
+skinparam ArrowColor #1A5FA8
+
+title UC_Etapes — Gestion des Etapes
+
+' ── Acteurs principaux → gauche ────────────────────────────────
+actor "Super Admin"        as SA
+actor "Responsable Projet" as RP
+actor "Responsable Etape"  as RE
+
+rectangle "Gestion des Etapes" {
+    usecase "Consulter mes etapes" as UC1
+    usecase "Lancer une etape\n(prerequis verifie)" as UC2
+    usecase "Terminer une etape\n(sous-etapes verifiees)" as UC3
+    usecase "Mettre en attente\n(avec probleme)" as UC4
+    usecase "Relancer une etape\nbloguee" as UC5
+    usecase "Joindre pieces jointes\n(upload / lier)" as UC6
+    usecase "Gerer responsables\nd'etape" as UC7
+}
+
+RE --> UC1
+RE --> UC2
+RE --> UC3
+RE --> UC4
+RE --> UC5
+RE --> UC6
+RP --> UC7
+SA --> UC7
+SA --> UC2
+SA --> UC3
+
+UC3 ..> UC2 : <<include>>
+UC4 ..> UC2 : <<extend>>
+UC5 ..> UC4 : <<extend>>
+@enduml

@@ -1,0 +1,39 @@
+@startuml
+
+class Personne {
+  +id: int
+  +nom: String
+  +prenom: String
+  +email: String
+}
+
+class Utilisateur {
+  +id: int
+  +login: String
+  +motDePasse: String
+}
+
+class Service {
+  +id: int
+  +nom: String
+}
+
+class Materiel {
+  +id: int
+  +reference: String
+  +type: String
+  +etat: String
+}
+
+class Affectation {
+  +id: int
+  +dateAffectation: Date
+}
+
+' Relations
+Personne "1" -- "1" Utilisateur
+Service "1" -- "*" Personne
+Personne "1" -- "*" Affectation
+Materiel "1" -- "*" Affectation
+
+@enduml

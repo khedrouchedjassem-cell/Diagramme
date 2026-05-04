@@ -1,0 +1,107 @@
+@startuml DS_CreationProjet
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam ArrowColor #1A5FA8
+skinparam ParticipantBackgroundColor white
+skinparam ParticipantBorderColor #1A5FA8
+skinparam NoteBackgroundColor #EBF5FB
+skinparam NoteBorderColor #1A5FA8
+
+title Diagramme de Sequence — Creation et Lancement d'un Projet
+
+actor       "Responsable Projet\nou Super Admin"  as RP
+participant "Frontend\n(React)"                   as FE
+participant "ProjetController\n(.NET)"            as PC
+participant "NotificationService"                 as NS
+participant "GPDbContext\n(SQL Server)"           as DB
+
+== PHASE 1 : Creation du projet depuis un template ==
+
+RP -> FE : Choisit template, saisit nom et description
+FE -> PC : POST /api/projet\n{ nomProjet, idTemplate, description }
+
+PC -> DB : TTemplates.Include(etapes, responsables, concepts)\n.FirstOrDefault(idTemplate)
+DB --> PC : TTemplate avec toutes ses etapes
+
+PC -> DB : TStatuses.FirstOrDefault(s.Status == "Inactif")
+DB --> PC : TStatus "Inactif"
+
+PC -> PC : new TProjet\n{ nomProjet, description, dateDebut=null, idTemplate }
+
+loop Pour chaque TEtapeTemplate (ordonnee, recursive)
+    PC -> PC : new TEtape\n{ dateDebut=null, idEtapeTemplate }
+    PC -> PC : Copie responsables du template\n(IsFromTemplate = true)
+    PC -> PC : RStatusEtape "Inactif" { timestamp=now }
+    opt Sous-etapes
+        PC -> PC : recursion CreateEtapesFromTemplate\n(sousEtapes, etapeMere)
+    end
+end
+
+PC -> PC  : Lier les etapes precedentes\n(ordreEtape → TEtape)
+
+PC -> DB  : TProjets.Add(projet)\nSaveChangesAsync()
+DB --> PC : projet.Id
+
+PC --> FE : 201 Created\n{ id, "Resolez les concepts\npuis appelez /lancer" }
+
+== PHASE 2 : Resolution des concepts ==
+
+RP -> FE  : Assigne une personne a un concept
+FE -> PC  : POST /api/projet/{id}/concepts/resoudre\n{ idConcept, idsPersonnes: [X] }
+
+PC -> DB  : Validation projet + concept + personnes
+DB --> PC : OK
+
+PC -> DB  : RConceptPersonneProjets.Add\n{ idProjet, idConcept, idPersonne }
+PC -> DB  : SaveChangesAsync()
+PC --> FE : 200 OK { ajoutes, erreurs }
+
+note over RP, DB
+  Repeter pour chaque concept du template
+  jusqu'a resolution complete
+end note
+
+== PHASE 3 : Ajout de responsables projet ==
+
+RP -> FE  : Ajoute un responsable au projet
+FE -> PC  : POST /api/projet/{id}/responsables\n{ idsPersonnes: [Y] }
+
+PC -> DB  : RResponsableProjets.Add\n{ idProjet, idPersonne, isFromTemplate=false }
+PC -> DB  : SaveChangesAsync()
+PC --> FE : 200 OK
+
+== PHASE 4 : Lancement du projet ==
+
+RP -> FE  : Clique "Lancer le projet"
+FE -> PC  : POST /api/projet/{id}/lancer
+
+PC -> DB  : TProjets.Include(template.concepts)\n.FirstOrDefault(id)
+DB --> PC : TProjet
+
+alt Projet deja lance
+    PC --> FE : 400 "Projet deja lance"
+end
+
+PC -> DB  : RConceptPersonneProjets\n.Where(idProjet).Select(idConcept).Distinct()
+DB --> PC : conceptsResolus
+
+PC -> PC  : conceptsNonResolus =\nconceptsTemplate - conceptsResolus
+
+alt Concepts non resolus
+    PC --> FE : 400 { message, conceptsNonResolus[] }
+end
+
+PC -> PC  : dateDebut = ProchainJourOuvrable(today)\n→ exclut Vendredi + Samedi
+
+PC -> DB  : projet.DateDebut = dateDebut\nSaveChangesAsync()
+
+PC -> NS  : NotifierProjetAsync(idProjet, "lancement")
+NS -> DB  : Cree TNotification + RNotificationPersonne\npour : resp. projet + resp. etapes + superviseurs
+NS --> PC : (async)
+
+PC --> FE : 200 OK\n{ dateDebut, "Lancez maintenant les etapes" }
+
+@enduml
